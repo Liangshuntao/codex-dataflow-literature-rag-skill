@@ -1,0 +1,7 @@
+interface:
+  display_name: "DataFlow Literature RAG"
+  short_description: "Traceable literature corpus and local RAG workflows"
+  default_prompt: "Use $dataflow-literature-rag to build a traceable local literature corpus and retrieval workflow."
+
+policy:
+  allow_implicit_invocation: true

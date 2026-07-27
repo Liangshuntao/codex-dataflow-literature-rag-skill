@@ -1,0 +1,2 @@
+{"question_id":"q1","expected_ids":["pubmed:1001"],"retrieved_ids":["pubmed:1001","pubmed:1002"]}
+{"question_id":"q2","expected_ids":["pubmed:1002"],"retrieved_ids":["pubmed:9999","pubmed:1002"]}

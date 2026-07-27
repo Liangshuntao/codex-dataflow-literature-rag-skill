@@ -1,0 +1,4 @@
+PMID,Title,Abstract,DOI,Year,Journal,Authors,Relevance_Score
+1001,Metabolic niche signaling,Adipose stromal cells coordinate a local metabolic response.,10.1000/a,2025,Example Journal,A. Author,0.95
+1002,Immune-stromal communication,Single-cell evidence identifies a context-specific ligand response.,10.1000/b,2024,Example Journal,B. Author,0.82
+1001,Duplicate lower-ranked record,This duplicate should be removed.,10.1000/a,2023,Example Journal,A. Author,0.40
