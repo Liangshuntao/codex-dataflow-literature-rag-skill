@@ -16,9 +16,50 @@
 - 校验 ID、正文、PMID、DOI、文件和页面等来源字段
 - 指导文档清洗、去重、分块、索引和本地 RAG
 - 使用 Hit@k 和 MRR 评估检索效果
+- 将冻结且获准使用的文献语料交接给 `dataflow-build-training-data`
+- 校验语料版本、来源分组、许可用途和科学审核状态
 - 在生物信息分析与文献整理混合任务中保持清晰边界，不把原始组学对象交给 DataFlow
 
 本技能把 DataFlow 视为可选的文档数据治理层。检索命中只能说明找到了候选证据，不代表科学结论已经成立。
+
+### 与训练数据 Skill 配合
+
+两个 Skill 是上下游关系：
+
+```text
+PubMed / PDF / 研究笔记
+        ↓
+dataflow-literature-rag
+清洗、去重、分块、来源验证、检索评估
+        ↓
+冻结的 literature-to-training handoff
+        ↓
+dataflow-build-training-data
+生成、审核、分组切分、泄漏审计、数据集发布
+        ↓
+独立的模型训练流程
+```
+
+本技能不生成训练标签。需要训练数据时，按照
+[`references/handoff-contract.md`](skills/dataflow-literature-rag/references/handoff-contract.md)
+导出 JSONL，并运行：
+
+```bash
+python skills/dataflow-literature-rag/scripts/validate_handoff.py \
+  --input results/literature_training_handoff.jsonl \
+  --intended-use internal_training \
+  --require-scientific-approval
+```
+
+同一 `doc_id` 的所有文本块和衍生训练样本必须共享同一 `source_group_id`，并进入同一个 train、validation 或 test 集合。
+
+兼容关系：
+
+| Literature RAG Skill | Handoff schema | Training Data Skill |
+|---|---|---|
+| `>=0.2.0` | `1.0` | `>=0.2.0` |
+
+文献正文、来源、许可、审核状态或分块发生变化时，创建新的 `corpus_version`；训练标签、提示词、切分或过滤发生变化时，创建新的训练数据集版本。
 
 ### 安装
 
@@ -52,6 +93,10 @@ cp -R codex-dataflow-literature-rag-skill/skills/dataflow-literature-rag ~/.code
 
 ```text
 使用独立的证据问题评估我的本地文献检索器。
+```
+
+```text
+把已批准用于内部训练的文献语料冻结并交接给 dataflow-build-training-data。
 ```
 
 ### 仓库结构
@@ -95,9 +140,54 @@ A Codex skill for building provenance-preserving literature corpora and local re
 - validates IDs, text, PMID, DOI, file, page, and other provenance fields
 - guides cleaning, deduplication, chunking, indexing, and local RAG
 - evaluates retrieval with Hit@k and MRR
+- hands frozen, approved literature records to `dataflow-build-training-data`
+- validates corpus versions, stable source groups, permitted uses, and scientific-review status
 - keeps clear boundaries in mixed bioinformatics/document tasks without sending raw omics objects through DataFlow
 
 The skill treats DataFlow as an optional document-data governance layer. A retrieval hit identifies candidate evidence; it does not establish a scientific conclusion.
+
+### Working with the training-data skill
+
+The two skills form an upstream/downstream workflow:
+
+```text
+PubMed / PDFs / research notes
+        ↓
+dataflow-literature-rag
+clean, deduplicate, chunk, verify provenance, evaluate retrieval
+        ↓
+frozen literature-to-training handoff
+        ↓
+dataflow-build-training-data
+generate, review, group-split, audit leakage, release dataset
+        ↓
+separate model-training workflow
+```
+
+This skill does not generate training labels. When training data is requested,
+export JSONL using
+[`references/handoff-contract.md`](skills/dataflow-literature-rag/references/handoff-contract.md)
+and run:
+
+```bash
+python skills/dataflow-literature-rag/scripts/validate_handoff.py \
+  --input results/literature_training_handoff.jsonl \
+  --intended-use internal_training \
+  --require-scientific-approval
+```
+
+All chunks and derived examples from one `doc_id` must share one
+`source_group_id` and remain in the same train, validation, or test split.
+
+Compatibility:
+
+| Literature RAG Skill | Handoff schema | Training Data Skill |
+|---|---|---|
+| `>=0.2.0` | `1.0` | `>=0.2.0` |
+
+Create a new `corpus_version` whenever source text, provenance, permission,
+review status, or chunking changes. Create a new training-dataset version
+whenever labels, prompts, splits, or filters change.
 
 ### Install
 
@@ -131,6 +221,10 @@ Audit this literature RAG pipeline for missing PMID, DOI, page, and source prove
 
 ```text
 Evaluate my local literature retriever with independent evidence questions.
+```
+
+```text
+Freeze the literature records approved for internal training and hand them to dataflow-build-training-data.
 ```
 
 ### Repository layout

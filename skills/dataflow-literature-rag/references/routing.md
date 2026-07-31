@@ -22,6 +22,12 @@ Do not trigger it for:
 
 Use `ks-bioinformatics-analysis` first to plan scientific analysis. Use this skill only for the literature/document branch. Join the branches through explicit outputs such as a claim-evidence ledger, PMID/DOI list, or cited evidence table; never pass an omics matrix through DataFlow.
 
+## Combined literature and training-data requests
+
+Use this skill first to build and freeze the source corpus. Read `handoff-contract.md`, validate the handoff for its declared intended use, and then pass the immutable JSONL to `dataflow-build-training-data`.
+
+Keep document acquisition, cleaning, citation, indexing, retrieval, and RAG evaluation here. Keep label generation, scientific annotation, grouped train/validation/test splitting, leakage auditing, and trainer packaging in the downstream skill.
+
 ## Tool choice
 
 Use the smallest adequate implementation:

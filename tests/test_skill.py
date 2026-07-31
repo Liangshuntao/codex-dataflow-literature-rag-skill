@@ -46,7 +46,7 @@ class SkillValidationTests(unittest.TestCase):
 
     def test_all_scripts_have_help(self) -> None:
         scripts = sorted(SCRIPTS.glob("*.py"))
-        self.assertEqual(len(scripts), 4)
+        self.assertEqual(len(scripts), 5)
         for script in scripts:
             result = subprocess.run(
                 [sys.executable, str(script), "--help"],
@@ -106,6 +106,163 @@ class SkillValidationTests(unittest.TestCase):
         report = json.loads(inventory.stdout)
         self.assertEqual(report["file_count"], 2)
         self.assertEqual(report["errors"], [])
+
+    def test_valid_literature_training_handoff(self) -> None:
+        records = [
+            {
+                "handoff_schema_version": "1.0",
+                "corpus_id": "synthetic-corpus",
+                "corpus_version": "1.0.0",
+                "literature_skill_version": "0.2.0",
+                "record_unit": "chunk",
+                "doc_id": "doc:001",
+                "chunk_id": "doc:001#chunk-000",
+                "source_group_id": "doc:001",
+                "text": "Synthetic source text one.",
+                "source_sha256": "a" * 64,
+                "license_status": "approved",
+                "allowed_uses": ["retrieval", "internal_training"],
+                "privacy_classification": "public",
+                "scientific_review_status": "approved",
+                "source_url": "https://example.org/doc/001",
+            },
+            {
+                "handoff_schema_version": "1.0",
+                "corpus_id": "synthetic-corpus",
+                "corpus_version": "1.0.0",
+                "literature_skill_version": "0.2.0",
+                "record_unit": "chunk",
+                "doc_id": "doc:001",
+                "chunk_id": "doc:001#chunk-001",
+                "source_group_id": "doc:001",
+                "text": "Synthetic source text two.",
+                "source_sha256": "a" * 64,
+                "license_status": "approved",
+                "allowed_uses": ["retrieval", "internal_training"],
+                "privacy_classification": "public",
+                "scientific_review_status": "approved",
+                "source_url": "https://example.org/doc/001",
+            },
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            handoff = Path(temporary) / "handoff.jsonl"
+            handoff.write_text(
+                "".join(json.dumps(record) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            validated = run_script(
+                "validate_handoff.py",
+                "--input",
+                handoff,
+                "--intended-use",
+                "internal_training",
+                "--require-scientific-approval",
+            )
+            report = json.loads(validated.stdout)
+            self.assertTrue(report["valid"])
+            self.assertEqual(report["records"], 2)
+            self.assertEqual(report["unique_record_ids"], 2)
+
+    def test_handoff_rejects_unapproved_use(self) -> None:
+        record = {
+            "handoff_schema_version": "1.0",
+            "corpus_id": "synthetic-corpus",
+            "corpus_version": "1.0.0",
+            "literature_skill_version": "0.2.0",
+            "record_unit": "document",
+            "doc_id": "doc:restricted",
+            "source_group_id": "doc:restricted",
+            "text": "Synthetic restricted source text.",
+            "source_sha256": "b" * 64,
+            "license_status": "restricted",
+            "allowed_uses": ["retrieval"],
+            "privacy_classification": "restricted",
+            "scientific_review_status": "pending",
+            "source_file": "synthetic/restricted.txt",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            handoff = Path(temporary) / "handoff.jsonl"
+            handoff.write_text(json.dumps(record) + "\n", encoding="utf-8")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS / "validate_handoff.py"),
+                    "--input",
+                    str(handoff),
+                    "--intended-use",
+                    "internal_training",
+                    "--require-scientific-approval",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            report = json.loads(result.stdout)
+            self.assertEqual(result.returncode, 1)
+            self.assertFalse(report["valid"])
+            self.assertGreaterEqual(report["error_count"], 3)
+
+    def test_handoff_rejects_group_and_hash_drift(self) -> None:
+        base = {
+            "handoff_schema_version": "1.0",
+            "corpus_id": "synthetic-corpus",
+            "corpus_version": "1.0.0",
+            "literature_skill_version": "0.2.0",
+            "record_unit": "chunk",
+            "doc_id": "doc:001",
+            "license_status": "approved",
+            "allowed_uses": ["internal_training"],
+            "privacy_classification": "public",
+            "scientific_review_status": "approved",
+            "source_url": "https://example.org/doc/001",
+        }
+        records = [
+            {
+                **base,
+                "chunk_id": "doc:001#chunk-000",
+                "source_group_id": "doc:001",
+                "text": "Synthetic source text one.",
+                "source_sha256": "a" * 64,
+            },
+            {
+                **base,
+                "chunk_id": "doc:001#chunk-001",
+                "source_group_id": "doc:001-incorrect",
+                "text": "Synthetic source text two.",
+                "source_sha256": "b" * 64,
+            },
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            handoff = Path(temporary) / "handoff.jsonl"
+            handoff.write_text(
+                "".join(json.dumps(record) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS / "validate_handoff.py"),
+                    "--input",
+                    str(handoff),
+                    "--intended-use",
+                    "internal_training",
+                    "--require-scientific-approval",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            report = json.loads(result.stdout)
+            messages = [error["message"] for error in report["errors_shown"]]
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue(
+                any("multiple source_group_id" in message for message in messages)
+            )
+            self.assertTrue(
+                any("multiple source_sha256" in message for message in messages)
+            )
 
 
 if __name__ == "__main__":
